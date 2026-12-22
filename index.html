@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>จำที่นั่ง ชิงตั๋ว IMAX</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+/* ===== ปรับค่าเกมตรงนี้ ===== */
+const CONFIG = {
+  sheetUrl: 'https://script.google.com/macros/s/AKfycbyKfkE5DSMVIo0IFV339uF8orxsONFW4d7wqXOvB4bH4bBdbDf9EoOFdezmIG9g2jruAQ/exec',         // วางลิงก์ Web app ของ Google Sheet ตรงนี้ (ลงท้าย /exec)
+  title: 'จำที่นั่ง ชิงตั๋ว IMAX',
+  winners: 13,         // จำนวนรางวัล
+  ticketsEach: 2,      // ตั๋วต่อรางวัล
+  ticketExpiry: '30 เมษายน 2570', // วันหมดอายุตั๋ว
+  lives: 3,            // จำนวนหัวใจ
+  startSeats: 3,       // จำนวนที่นั่งที่ต้องจำในด่านแรก (เพิ่มด่านละ 1)
+  seatPoint: 10,       // คะแนนต่อที่นั่งที่แตะถูก
+  speedBonus: 50,      // โบนัสความเร็วสูงสุดต่อด่าน
+  baseTime: 3,         // เวลาตอบตั้งต้น (วินาที)
+  timePerSeat: 1.2,    // เวลาเพิ่มต่อที่นั่ง (วินาที)
+  flashStart: 620,     // ไฟสว่างนานเท่าไรในด่านแรก (มิลลิวินาที)
+  flashStep: 35,       // เร็วขึ้นด่านละเท่าไร
+  flashMin: 260        // เร็วสุด
+};
+</script>
+<style>
+:root{color-scheme:dark;--house:#080B1A;--aisle:#121831;--velvet:#A3203A;--velvet-d:#65122A;--beam:#FFF1C9;--sky:#7CC8FF;--ok:#4FD69C;--text:#F3F1EA;--mute:#A4ABC8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--house);color:var(--text);font:500 16px/1.55 Prompt,"Leelawadee UI",Tahoma,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+main{max-width:460px;min-height:100vh;min-height:100dvh;margin:auto;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));display:flex;flex-direction:column}
+/* จอหนัง: ใช้เป็นที่บอกสถานะทุกหน้า */
+.screen{position:relative;z-index:1;min-height:148px;padding:20px;display:grid;place-content:center;text-align:center;background:var(--beam);color:#1B1630;border-radius:50%/9%;transition:background .25s}
+.screen::after{content:"";position:absolute;z-index:-1;top:96%;left:-4%;right:-4%;height:150px;background:linear-gradient(var(--beam),transparent);opacity:.16;clip-path:polygon(5% 0,95% 0,100% 100%,0 100%);pointer-events:none}
+.screen.good{background:#BFF3DA}.screen.bad{background:#FFC2C2}.screen.watch{background:#CBE8FF}
+h1{font-size:30px;line-height:1.4;margin:0;font-weight:700;text-wrap:balance}
+.screen p{margin:4px 0 0}
+#msg{font-size:26px;font-weight:700;line-height:1.4}
+section{flex:1;display:flex;flex-direction:column;padding-top:28px;position:relative;z-index:2}
+ol{margin:0 0 24px;padding-left:24px}li{margin:8px 0;padding-left:4px}
+label{font-weight:600;margin-bottom:6px}
+input{font:inherit;font-size:18px;width:100%;padding:13px 16px;border-radius:12px;border:2px solid #3A4470;background:var(--aisle);color:var(--text);user-select:text;-webkit-user-select:text}
+#nameHint{margin:8px 0 0;font-size:14px;color:var(--mute);white-space:pre-line}
+input:focus{outline:none;border-color:var(--sky)}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.btn{margin-top:14px;min-height:56px;border-radius:14px;background:var(--beam);color:#1B1630;font-size:19px;font-weight:700}
+.btn:active{transform:translateY(2px)}
+.btn.alt{background:transparent;color:var(--text);border:2px solid #3A4470}
+button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
+.hud{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-variant-numeric:tabular-nums}
+.hud b{font-size:20px}#lives{color:#FF8296;letter-spacing:3px;font-size:20px}
+.bar{height:6px;border-radius:3px;background:var(--aisle);overflow:hidden;margin-bottom:22px}
+.bar i{display:block;height:100%;background:var(--beam);transform-origin:left}
+#seats{display:grid;gap:10px 8px;margin:auto 0}
+.seat{position:relative;aspect-ratio:1/1;min-width:0;padding:0;border-radius:36% 36% 22% 22%;background:var(--velvet);box-shadow:inset 0 -9px 0 var(--velvet-d);transition:background .12s,transform .12s}
+.seat.lit{background:var(--beam);box-shadow:0 0 26px rgba(255,241,201,.75);transform:scale(1.07)}
+.seat.hit{background:var(--ok);box-shadow:inset 0 -9px 0 #23865C}
+.seat.miss{background:#fff;box-shadow:inset 0 0 0 5px #FF5A6E}
+.seat.answer{box-shadow:inset 0 0 0 5px var(--beam)}
+#seats.locked .seat{cursor:default}
+.final{text-align:center;margin-bottom:12px}
+.final strong{display:block;font-size:76px;line-height:1.15;font-weight:700;color:var(--beam);font-variant-numeric:tabular-nums}
+.final p{margin:4px 0;color:var(--mute)}
+#who{font-size:22px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
+#sync{text-align:center;margin:0;font-weight:600;color:var(--sky)}#sync.good{color:var(--ok)}#sync.bad{color:#FF8296}
+#note{min-height:26px;text-align:center;color:var(--ok);margin:12px 0 0}
+.ticket{display:flex;align-items:center;gap:14px;margin-top:20px;padding:10px;border-radius:14px;background:var(--aisle);text-align:left}
+.ticket img{width:60px;height:72px;object-fit:cover;border-radius:8px}
+.ticket b,.ticket small{display:block}.ticket small{color:var(--mute);font-size:14px}
+.link{margin-top:10px;min-height:44px;background:none;color:var(--sky);text-decoration:underline;text-underline-offset:4px}
+dialog{width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:0;border:0;border-radius:18px;background:var(--aisle);color:var(--text);overflow:auto;overscroll-behavior:contain}
+dialog::backdrop{background:rgba(3,5,14,.8)}
+dialog>img{display:block;width:100%;height:230px;object-fit:cover;object-position:50% 45%}
+.tbody{padding:18px 20px 20px}.tbody h2{margin:0;font-size:22px;line-height:1.4}
+.expiry{margin:2px 0 14px;color:var(--beam);font-size:18px}
+.tbody ul{margin:0;padding-left:20px}.tbody .btn{width:100%;position:sticky;bottom:16px;box-shadow:0 12px 0 8px var(--aisle)}
+@media (max-height:640px){.screen{min-height:104px}section{padding-top:18px}}
+@media (prefers-reduced-motion:reduce){.seat,.screen{transition:none}.seat.lit{transform:none}}
+</style>
+</head>
+<body>
+<main>
+  <div class="screen" id="screen" aria-live="polite">
+    <div id="titleBox"><h1 id="title"></h1><p id="prize"></p></div>
+    <div id="msg" hidden></div>
+  </div>
+
+  <section id="home">
+    <ol>
+      <li>ดูที่นั่งที่ไฟสว่างขึ้นทีละที่</li>
+      <li>แตะที่นั่งตามลำดับให้ถูกก่อนหมดเวลา</li>
+      <li>แตะเร็วได้โบนัส พลาดครบ <span id="livesText"></span> ครั้งจบเกม</li>
+    </ol>
+    <label for="name">ชื่อเล่น</label>
+    <input id="name" maxlength="30" autocomplete="off" placeholder="เช่น ปิ่น" aria-describedby="nameHint">
+    <p id="nameHint"></p>
+    <button class="btn" id="start">เริ่มเล่น</button>
+    <button class="ticket" data-ticket><img src="ticket.jpg" alt=""><span><b>ดูรายละเอียดตั๋ว</b><small>ใช้ได้ถึง <span class="exp"></span></small></span></button>
+  </section>
+
+  <section id="play" hidden>
+    <div class="hud"><span>ด่าน <b id="level"></b></span><span id="lives"></span><span><b id="score"></b> คะแนน</span></div>
+    <div class="bar"><i id="time"></i></div>
+    <div id="seats"></div>
+  </section>
+
+  <section id="end" hidden>
+    <div class="final">
+      <p id="who"></p><strong id="fScore"></strong><p id="fInfo"></p><p id="fDate"></p><p id="fPrize"></p>
+    </div>
+    <p id="sync" role="status" hidden></p>
+    <button class="btn alt" id="retry" hidden>ส่งคะแนนเข้าตารางอีกครั้ง</button>
+    <button class="btn" id="share">แชร์ผลคะแนน</button>
+    <button class="btn alt" id="again">เล่นอีกครั้ง</button>
+    <button class="link" data-ticket>ดูรายละเอียดและเงื่อนไขตั๋ว</button>
+    <p id="note" role="status"></p>
+  </section>
+</main>
+
+<dialog id="ticket" aria-labelledby="tTitle">
+  <img src="ticket.jpg" alt="ตั๋ว IMAX with Laser แบบ Complimentary">
+  <div class="tbody">
+    <h2 id="tTitle">ตั๋ว IMAX with Laser</h2>
+    <p class="expiry">ใช้ได้ถึง <b class="exp"></b></p>
+    <ul>
+      <li>1 ใบ ต่อ 1 ที่นั่ง ใช้ได้ที่โรง IMAX with Laser ทุกสาขา</li>
+      <li>นำบัตรไปจองที่นั่งที่หน้าสาขาเท่านั้น</li>
+      <li>ผู้ใช้จ่ายภาษีมูลค่าเพิ่มและค่าบริการเอง</li>
+      <li>ใช้กับที่นั่งโซฟาไม่ได้</li>
+      <li>ใช้ร่วมกับส่วนลดหรือโปรโมชันอื่นไม่ได้</li>
+      <li>แลก ทอน หรือเปลี่ยนเป็นเงินสดไม่ได้</li>
+      <li>โรงหนังอาจงดใช้บัตรในกรณีพิเศษโดยไม่แจ้งล่วงหน้า</li>
+    </ul>
+    <button class="btn" id="tClose">ปิด</button>
+  </div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let S, raf, audio;
+
+const store = {
+  get: k => { try { return localStorage.getItem(k) } catch (e) { return null } },
+  set: (k, v) => { try { localStorage.setItem(k, v) } catch (e) {} }
+};
+
+$('title').textContent = document.title = CONFIG.title;
+const prizeText = `${CONFIG.winners} อันดับคะแนนสูงสุด รับตั๋วคนละ ${CONFIG.ticketsEach} ใบ`;
+$('prize').textContent = $('fPrize').textContent = prizeText;
+$('livesText').textContent = CONFIG.lives;
+$('name').value = store.get('imax_name') || '';
+$("nameHint").textContent = $("name").value
+  ? "จำชื่อจากรอบก่อนไว้ให้แล้ว ใช้ชื่อนี้ทุกรอบ\nระบบนับรอบที่คะแนนดีที่สุด"
+  : "เล่นได้หลายรอบ แต่ต้องกรอกชื่อเดิมเสมอ\nระบบนับรอบที่คะแนนดีที่สุด";
+
+function tone(freq, dur = .16) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.type = 'triangle'; o.frequency.value = freq;
+    g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur);
+  } catch (e) {}
+}
+const seatTone = i => tone(300 + i * 18);
+
+function show(id) {
+  for (const s of ['home', 'play', 'end']) $(s).hidden = s !== id;
+  $('titleBox').hidden = id === 'play';
+  $('msg').hidden = id !== 'play';
+  if (id !== 'play') $('screen').className = 'screen';
+  scrollTo(0, 0);
+}
+function say(text, cls = '') { $('msg').textContent = text; $('screen').className = 'screen ' + cls; }
+
+function hud() {
+  $('level').textContent = S.level;
+  $('score').textContent = S.score;
+  $('lives').textContent = '♥'.repeat(S.lives) + '♡'.repeat(CONFIG.lives - S.lives);
+  $('lives').setAttribute('aria-label', 'เหลือ ' + S.lives + ' หัวใจ');
+}
+
+function buildSeats() {
+  const n = S.level <= 2 ? 4 : S.level <= 5 ? 5 : 6;
+  $('seats').style.gridTemplateColumns = `repeat(${n},1fr)`;
+  $('seats').replaceChildren(...Array.from({ length: n * n }, (_, i) => {
+    const b = document.createElement('button');
+    b.className = 'seat';
+    b.setAttribute('aria-label', 'ที่นั่ง ' + String.fromCharCode(65 + Math.floor(i / n)) + (i % n + 1));
+    b.addEventListener('pointerdown', () => tap(i));
+    b.addEventListener('click', e => { if (e.detail === 0) tap(i); }); // คีย์บอร์ด
+    return b;
+  }));
+  return n * n;
+}
+
+function start() {
+  const name = $('name').value.trim();
+  if (!name) { $('name').focus(); $('name').placeholder = 'ใส่ชื่อก่อนเริ่มเล่น'; return; }
+  store.set('imax_name', name);
+  $('name').blur();
+  S = { name, level: 1, lives: CONFIG.lives, score: 0, passed: 0, seq: [], pos: 0, open: false };
+  show('play');
+  round();
+}
+
+async function round() {
+  const total = buildSeats(), seats = $('seats').children;
+  $('seats').classList.add('locked');
+  $('time').style.transform = 'scaleX(1)';
+  hud();
+  // ไม่ใช้ที่นั่งซ้ำในด่านเดียวกัน
+  const pool = [...Array(total).keys()];
+  const len = Math.min(CONFIG.startSeats + S.level - 1, total);
+  S.seq = Array.from({ length: len }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  S.pos = 0;
+  say(`จำ ${len} ที่นั่ง`, 'watch');
+  await wait(1100);
+  const flash = Math.max(CONFIG.flashMin, CONFIG.flashStart - (S.level - 1) * CONFIG.flashStep);
+  for (const i of S.seq) {
+    seats[i].classList.add('lit'); seatTone(i);
+    await wait(flash);
+    seats[i].classList.remove('lit');
+    await wait(flash * .35);
+  }
+  say('แตะตามลำดับ');
+  $('seats').classList.remove('locked');
+  S.open = true;
+  S.limit = (CONFIG.baseTime + CONFIG.timePerSeat * len) * 1000;
+  S.t0 = performance.now();
+  raf = requestAnimationFrame(clock);
+}
+
+const left = () => Math.max(0, 1 - (performance.now() - S.t0) / S.limit);
+function clock() {
+  if (!S.open) return;
+  $('time').style.transform = `scaleX(${left()})`;
+  if (left() <= 0) return fail('หมดเวลา');
+  raf = requestAnimationFrame(clock);
+}
+function close() { S.open = false; cancelAnimationFrame(raf); $('seats').classList.add('locked'); }
+
+async function tap(i) {
+  if (!S || !S.open) return;
+  if (left() <= 0) return fail('หมดเวลา');
+  const seat = $('seats').children[i];
+  if (seat.classList.contains('hit')) return; // แตะซ้ำที่ถูกไปแล้ว ไม่นับว่าพลาด
+  if (i !== S.seq[S.pos]) { seat.classList.add('miss'); return fail('ผิดที่นั่ง'); }
+  seat.classList.add('hit'); seatTone(i);
+  if (++S.pos < S.seq.length) return hud();
+  const bonus = Math.round(CONFIG.speedBonus * left());
+  close();
+  S.score += CONFIG.seatPoint * S.seq.length + bonus; S.passed = S.level;
+  hud();
+  say(`ผ่าน! โบนัส +${bonus}`, 'good');
+  tone(880, .35);
+  await wait(1200);
+  S.level++;
+  round();
+}
+
+async function fail(text) {
+  close();
+  S.lives--;
+  $('seats').children[S.seq[S.pos]].classList.add('answer');
+  hud();
+  say(S.lives ? `${text} ลองด่านนี้ใหม่` : `${text} จบเกม`, 'bad');
+  tone(140, .4);
+  await wait(1700);
+  S.lives ? round() : end();
+}
+
+function end() {
+  const best = Math.max(S.score, +store.get('imax_best') || 0);
+  store.set('imax_best', best);
+  $('who').textContent = S.name;
+  $('fScore').textContent = S.score;
+  $('fInfo').textContent = `ผ่าน ${S.passed} ด่าน · คะแนนดีที่สุดในเครื่องนี้ ${best}`;
+  S.date = new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+  $('fDate').textContent = S.date;
+  $('note').textContent = '';
+  show('end');
+  if (CONFIG.sheetUrl) {
+    S.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    queue.push({ id: S.id, name: S.name, score: S.score, passed: S.passed });
+    saveQueue();
+    sendQueue();
+  }
+}
+
+/* ส่งคะแนนเข้า Google Sheet: เก็บคิวไว้ในเครื่องจนกว่าจะส่งสำเร็จ */
+let queue = [], sending = false;
+try { queue = JSON.parse(store.get('imax_queue')) || []; } catch (e) {}
+const saveQueue = () => store.set('imax_queue', JSON.stringify(queue));
+function sync(text, cls = '') { $('sync').hidden = !text; $('sync').textContent = text; $('sync').className = cls; $('retry').hidden = cls !== 'bad'; }
+
+async function sendQueue() {
+  if (!CONFIG.sheetUrl || !queue.length) return;
+  sync('กำลังส่งคะแนนเข้าตาราง...');
+  if (sending) return;
+  sending = true;
+  try {
+    while (queue.length) {
+      const item = queue[0];
+      let r;
+      // คนส่งพร้อมกันเยอะ ชีตอาจรับไม่ทัน จึงลองใหม่เองสูงสุด 3 ครั้ง (รหัสรอบเดิม ชีตไม่บันทึกซ้ำ)
+      for (let n = 1; ; n++) {
+        const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
+        try {
+          // ส่งเป็นข้อความธรรมดา เพราะ Apps Script ไม่รองรับ CORS preflight
+          r = await (await fetch(CONFIG.sheetUrl, { method: 'POST', body: JSON.stringify(item), signal: ctl.signal })).json();
+          if (!r.ok) throw new Error(r.error);
+          break;
+        } catch (e) {
+          if (n >= 3) throw e;
+          await wait(1500 * n + Math.random() * 2000);
+        } finally { clearTimeout(timer); }
+      }
+      queue.shift(); saveQueue();
+      if (S && S.id === item.id) sync(`ส่งคะแนนแล้ว ตอนนี้อยู่อันดับ ${r.rank}`, 'good');
+    }
+  } catch (e) { sync('ส่งคะแนนไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วลองใหม่', 'bad'); }
+  sending = false;
+}
+
+async function share() {
+  const text = `${CONFIG.title}\n${S.name} ได้ ${S.score} คะแนน (ผ่าน ${S.passed} ด่าน)\n${S.date}`;
+  if (navigator.share) {
+    try { await navigator.share({ text }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(text); $('note').textContent = 'คัดลอกแล้ว นำไปวางในกลุ่มได้เลย'; }
+  catch (e) { $('note').textContent = 'แคปหน้าจอนี้แล้วส่งเข้ากลุ่มได้เลย'; }
+}
+
+document.querySelectorAll('.exp').forEach(e => e.textContent = CONFIG.ticketExpiry);
+document.querySelectorAll('[data-ticket]').forEach(b => b.onclick = () => { $('ticket').showModal(); $('ticket').scrollTop = 0; });
+$('tClose').onclick = () => $('ticket').close();
+$('ticket').onclick = e => { if (e.target === $('ticket')) $('ticket').close(); }; // แตะนอกกล่องเพื่อปิด
+$('start').onclick = start;
+$('again').onclick = start;
+$('share').onclick = share;
+$('retry').onclick = sendQueue;
+$('name').onkeydown = e => { if (e.key === 'Enter') start(); };
+sendQueue(); // ส่งคะแนนที่ค้างจากรอบก่อน
+</script>
+</body>
+</html>
