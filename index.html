@@ -12,6 +12,8 @@
 const CONFIG = {
   sheetUrl: 'https://script.google.com/macros/s/AKfycbyKfkE5DSMVIo0IFV339uF8orxsONFW4d7wqXOvB4bH4bBdbDf9EoOFdezmIG9g2jruAQ/exec',         // วางลิงก์ Web app ของ Google Sheet ตรงนี้ (ลงท้าย /exec)
   title: 'จำที่นั่ง ชิงตั๋ว IMAX',
+  event: 'ของขวัญคริสต์มาส',
+  schedule: 'เล่นได้ถึงวันศุกร์ที่ 25 ธ.ค.\nประกาศรางวัลวันศุกร์',
   winners: 13,         // จำนวนรางวัล
   ticketsEach: 2,      // ตั๋วต่อรางวัล
   ticketExpiry: '30 เมษายน 2570', // วันหมดอายุตั๋ว
@@ -32,16 +34,21 @@ const CONFIG = {
 [hidden]{display:none!important}
 html,body{margin:0;height:100%}
 body{background:var(--house);color:var(--text);font:500 16px/1.55 Prompt,"Leelawadee UI",Tahoma,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
-main{max-width:460px;min-height:100vh;min-height:100dvh;margin:auto;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));display:flex;flex-direction:column}
+main{position:relative;max-width:460px;min-height:100vh;min-height:100dvh;margin:auto;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));display:flex;flex-direction:column}
 /* จอหนัง: ใช้เป็นที่บอกสถานะทุกหน้า */
 .screen{position:relative;z-index:1;min-height:148px;padding:20px;display:grid;place-content:center;text-align:center;background:var(--beam);color:#1B1630;border-radius:50%/9%;transition:background .25s}
 .screen::after{content:"";position:absolute;z-index:-1;top:96%;left:-4%;right:-4%;height:150px;background:linear-gradient(var(--beam),transparent);opacity:.16;clip-path:polygon(5% 0,95% 0,100% 100%,0 100%);pointer-events:none}
 .screen.good{background:#BFF3DA}.screen.bad{background:#FFC2C2}.screen.watch{background:#CBE8FF}
 h1{font-size:30px;line-height:1.4;margin:0;font-weight:700;text-wrap:balance}
 .screen p{margin:4px 0 0}
+#event{margin:0;font-weight:700;color:var(--velvet);font-size:18px}
+#schedule{margin:0 0 16px;text-align:center;font-size:18px;font-weight:600;line-height:1.5;color:var(--beam);white-space:pre-line}
+#fPrize{white-space:pre-line;color:var(--beam)!important;font-weight:600}
+#mute{position:absolute;z-index:3;top:calc(max(16px,env(safe-area-inset-top)) + 6px);right:20px;width:44px;height:44px;padding:11px;background:none;color:#1B1630}
+#mute svg{display:block;width:22px;height:22px}
 #msg{font-size:26px;font-weight:700;line-height:1.4}
 section{flex:1;display:flex;flex-direction:column;padding-top:28px;position:relative;z-index:2}
-ol{margin:0 0 24px;padding-left:24px}li{margin:8px 0;padding-left:4px}
+ol{margin:0 0 16px;padding-left:24px}li{margin:4px 0;padding-left:4px}
 label{font-weight:600;margin-bottom:6px}
 input{font:inherit;font-size:18px;width:100%;padding:13px 16px;border-radius:12px;border:2px solid #3A4470;background:var(--aisle);color:var(--text);user-select:text;-webkit-user-select:text}
 #nameHint{margin:8px 0 0;font-size:14px;color:var(--mute);white-space:pre-line}
@@ -84,12 +91,14 @@ dialog>img{display:block;width:100%;height:230px;object-fit:cover;object-positio
 </head>
 <body>
 <main>
+  <button id="mute"></button>
   <div class="screen" id="screen" aria-live="polite">
-    <div id="titleBox"><h1 id="title"></h1><p id="prize"></p></div>
+    <div id="titleBox"><p id="event"></p><h1 id="title"></h1><p id="prize"></p></div>
     <div id="msg" hidden></div>
   </div>
 
   <section id="home">
+    <p id="schedule"></p>
     <ol>
       <li>ดูที่นั่งที่ไฟสว่างขึ้นทีละที่</li>
       <li>แตะที่นั่งตามลำดับให้ถูกก่อนหมดเวลา</li>
@@ -151,24 +160,43 @@ const store = {
 
 $('title').textContent = document.title = CONFIG.title;
 const prizeText = `${CONFIG.winners} อันดับคะแนนสูงสุด รับตั๋วคนละ ${CONFIG.ticketsEach} ใบ`;
-$('prize').textContent = $('fPrize').textContent = prizeText;
+$('prize').textContent = prizeText;
+$('event').textContent = CONFIG.event;
+$('schedule').textContent = $('fPrize').textContent = CONFIG.schedule;
 $('livesText').textContent = CONFIG.lives;
 $('name').value = store.get('imax_name') || '';
 $("nameHint").textContent = $("name").value
   ? "จำชื่อจากรอบก่อนไว้ให้แล้ว ใช้ชื่อนี้ทุกรอบ\nระบบนับรอบที่คะแนนดีที่สุด"
   : "เล่นได้หลายรอบ แต่ต้องกรอกชื่อเดิมเสมอ\nระบบนับรอบที่คะแนนดีที่สุด";
 
-function tone(freq, dur = .16) {
+let muted = store.get('imax_mute') === '1';
+function tone(freq, dur = .16, delay = 0, vol = .18) {
+  if (muted) return;
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === 'suspended') audio.resume();
-    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    if (audio.state !== 'running') audio.resume();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + delay;
     o.type = 'triangle'; o.frequency.value = freq;
-    g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
     o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur);
   } catch (e) {}
 }
+const tune = (notes, beat) => { let d = 0; for (const [f, n] of notes) { tone(f, beat * n * 1.4, d); d += beat * n; } };
 const seatTone = i => tone(300 + i * 18);
+const SOUND = {
+  click: () => tone(620, .08),
+  tick: () => tone(1200, .06, 0, .1),
+  pass: () => tune([[523, 1], [659, 1], [784, 1], [1047, 2]], .09),
+  fail: () => tune([[220, 1], [147, 2]], .14),
+  // ท่อนฮุก Jingle Bells
+  end: () => tune([[659, 1], [659, 1], [659, 2], [659, 1], [659, 1], [659, 2], [659, 1], [784, 1], [523, 1.5], [587, .5], [659, 3]], .17)
+};
+function drawMute() {
+  $('mute').setAttribute('aria-label', muted ? 'เปิดเสียง' : 'ปิดเสียง');
+  $('mute').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" d="M11 5 6 9H3v6h3l5 4z"/>' +
+    (muted ? '<path d="m16 9 6 6m0-6-6 6"/>' : '<path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/>') + '</svg>';
+}
+drawMute();
 
 function show(id) {
   for (const s of ['home', 'play', 'end']) $(s).hidden = s !== id;
@@ -204,6 +232,7 @@ function start() {
   const name = $('name').value.trim();
   if (!name) { $('name').focus(); $('name').placeholder = 'ใส่ชื่อก่อนเริ่มเล่น'; return; }
   store.set('imax_name', name);
+  SOUND.click(); // iPhone เปิดเสียงได้เมื่อเริ่มจากการกดปุ่มเท่านั้น
   $('name').blur();
   S = { name, level: 1, lives: CONFIG.lives, score: 0, passed: 0, seq: [], pos: 0, open: false };
   show('play');
@@ -234,6 +263,7 @@ async function round() {
   S.open = true;
   S.limit = (CONFIG.baseTime + CONFIG.timePerSeat * len) * 1000;
   S.t0 = performance.now();
+  S.tick = 0;
   raf = requestAnimationFrame(clock);
 }
 
@@ -242,6 +272,8 @@ function clock() {
   if (!S.open) return;
   $('time').style.transform = `scaleX(${left()})`;
   if (left() <= 0) return fail('หมดเวลา');
+  const sec = Math.ceil(left() * S.limit / 1000);
+  if (sec <= 3 && sec !== S.tick) { S.tick = sec; SOUND.tick(); }
   raf = requestAnimationFrame(clock);
 }
 function close() { S.open = false; cancelAnimationFrame(raf); $('seats').classList.add('locked'); }
@@ -259,7 +291,7 @@ async function tap(i) {
   S.score += CONFIG.seatPoint * S.seq.length + bonus; S.passed = S.level;
   hud();
   say(`ผ่าน! โบนัส +${bonus}`, 'good');
-  tone(880, .35);
+  SOUND.pass();
   await wait(1200);
   S.level++;
   round();
@@ -271,7 +303,7 @@ async function fail(text) {
   $('seats').children[S.seq[S.pos]].classList.add('answer');
   hud();
   say(S.lives ? `${text} ลองด่านนี้ใหม่` : `${text} จบเกม`, 'bad');
-  tone(140, .4);
+  SOUND.fail();
   await wait(1700);
   S.lives ? round() : end();
 }
@@ -286,6 +318,7 @@ function end() {
   $('fDate').textContent = S.date;
   $('note').textContent = '';
   show('end');
+  SOUND.end();
   if (CONFIG.sheetUrl) {
     S.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     queue.push({ id: S.id, name: S.name, score: S.score, passed: S.passed });
@@ -343,6 +376,12 @@ document.querySelectorAll('.exp').forEach(e => e.textContent = CONFIG.ticketExpi
 document.querySelectorAll('[data-ticket]').forEach(b => b.onclick = () => { $('ticket').showModal(); $('ticket').scrollTop = 0; });
 $('tClose').onclick = () => $('ticket').close();
 $('ticket').onclick = e => { if (e.target === $('ticket')) $('ticket').close(); }; // แตะนอกกล่องเพื่อปิด
+$('mute').onclick = () => {
+  muted = !muted;
+  store.set('imax_mute', muted ? '1' : '0');
+  if (muted && audio) { audio.close(); audio = null; } // ตัดเสียงที่กำลังเล่นอยู่ทันที
+  drawMute(); SOUND.click();
+};
 $('start').onclick = start;
 $('again').onclick = start;
 $('share').onclick = share;
