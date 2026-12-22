@@ -404,6 +404,7 @@ async function sendQueue() {
       }
       queue.shift(); saveQueue();
       if (r.closed) sync('ปิดรับคะแนนแล้ว รอบนี้ไม่ถูกบันทึก', 'late');
+      else if (r.excluded) sync('เล่นสนุก ๆ ชื่อนี้ไม่นับอันดับ', 'late');
       else if (S && S.id === item.id) sync(`ส่งคะแนนแล้ว ตอนนี้อยู่อันดับ ${r.rank}`, 'good');
     }
   } catch (e) { sync('ส่งคะแนนไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วลองใหม่', 'bad'); }
