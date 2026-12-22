@@ -15,7 +15,7 @@ const CONFIG = {
   event: 'ของขวัญคริสต์มาส',
   schedule: 'เล่นได้ถึงวันศุกร์ที่ 25 ธ.ค. 15.00 น.\nประกาศรางวัลวันศุกร์',
   closeAt: '2026-12-25T15:00:00+07:00', // หลังเวลานี้กดเริ่มเล่นไม่ได้
-  closedText: 'ปิดเล่นเกมแล้ว\nประกาศรางวัลวันศุกร์',
+  closedText: 'ปิดเล่นเกมแล้ว\nรายชื่อผู้ได้รางวัลขึ้นหลัง 15.05 น.',
   winners: 13,         // จำนวนรางวัล
   ticketsEach: 2,      // ตั๋วต่อรางวัล
   ticketExpiry: '30 เมษายน 2570', // วันหมดอายุตั๋ว
@@ -51,6 +51,12 @@ h1{font-size:30px;line-height:1.4;margin:0;font-weight:700;text-wrap:balance}
 #msg{font-size:26px;font-weight:700;line-height:1.4}
 section{flex:1;display:flex;flex-direction:column;padding-top:28px;position:relative;z-index:2}
 ol{margin:0 0 16px;padding-left:24px}li{margin:4px 0;padding-left:4px}
+#entry{display:flex;flex-direction:column}
+#winners{list-style:none;padding:0;margin:0}
+#winners li{display:flex;align-items:baseline;gap:12px;margin:0;padding:9px 4px;border-bottom:1px solid #2A3258;font-variant-numeric:tabular-nums}
+#winners i{flex:none;width:26px;text-align:right;font-style:normal;font-weight:700;color:var(--beam)}
+#winners b{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
+#winners span{color:var(--mute)}
 label{font-weight:600;margin-bottom:6px}
 input{font:inherit;font-size:18px;width:100%;padding:13px 16px;border-radius:12px;border:2px solid #3A4470;background:var(--aisle);color:var(--text);user-select:text;-webkit-user-select:text}
 #nameHint{margin:8px 0 0;font-size:14px;color:var(--mute);white-space:pre-line}
@@ -102,6 +108,8 @@ dialog>img{display:block;width:100%;height:230px;object-fit:cover;object-positio
 
   <section id="home">
     <p id="schedule"></p>
+    <ol id="winners" hidden></ol>
+    <div id="entry">
     <ol>
       <li>ดูที่นั่งที่ไฟสว่างขึ้นทีละที่</li>
       <li>แตะที่นั่งตามลำดับให้ถูกก่อนหมดเวลา</li>
@@ -111,6 +119,7 @@ dialog>img{display:block;width:100%;height:230px;object-fit:cover;object-positio
     <input id="name" maxlength="30" autocomplete="off" placeholder="เช่น ปิ่น" aria-describedby="nameHint">
     <p id="nameHint"></p>
     <button class="btn" id="start">เริ่มเล่น</button>
+    </div>
     <button class="ticket" data-ticket><img src="ticket.jpg" alt=""><span><b>ดูรายละเอียดตั๋ว</b><small>ใช้ได้ถึง <span class="exp"></span></small></span></button>
   </section>
 
@@ -234,15 +243,38 @@ function buildSeats() {
 const isClosed = () => Date.now() >= Date.parse(CONFIG.closeAt);
 function checkClosed() {
   if (!isClosed()) return false;
-  for (const id of ['start', 'again']) { $(id).disabled = true; $(id).textContent = 'ปิดเล่นเกมแล้ว'; }
-  $('schedule').textContent = $('fPrize').textContent = CONFIG.closedText;
+  $('entry').hidden = true;
+  $('again').textContent = 'ดูรายชื่อผู้ได้รางวัล';
+  if (!winnersShown) $('schedule').textContent = $('fPrize').textContent = CONFIG.closedText;
+  loadWinners();
   return true;
+}
+
+/* ชีตส่งรายชื่อมาให้หลังปิดรับคะแนนเท่านั้น ระหว่างรอจะถามใหม่ทุก 20 วินาที */
+let winnersShown = false, winnersNext = 0;
+async function loadWinners() {
+  if (winnersShown || !CONFIG.sheetUrl || performance.now() < winnersNext) return;
+  winnersNext = performance.now() + 20000;
+  try {
+    const { winners } = await (await fetch(CONFIG.sheetUrl)).json();
+    if (!winners) return;
+    winnersShown = true;
+    $('winners').replaceChildren(...winners.map((w, i) => {
+      const li = document.createElement('li');
+      for (const [tag, text] of [['i', i + 1], ['b', w.name], ['span', `${w.score} คะแนน`]])
+        li.appendChild(document.createElement(tag)).textContent = text;
+      return li;
+    }));
+    $('winners').hidden = !winners.length;
+    $('schedule').textContent = winners.length ? `ผู้ได้รางวัล ${winners.length} คน\nรับตั๋ว IMAX คนละ ${CONFIG.ticketsEach} ใบ` : 'ปิดเล่นเกมแล้ว';
+    $('fPrize').textContent = 'ประกาศรายชื่อผู้ได้รางวัลแล้ว';
+  } catch (e) {} // เน็ตหลุด รอบหน้าลองใหม่
 }
 checkClosed();
 setInterval(checkClosed, 5000);
 
 function start() {
-  if (checkClosed()) return;
+  if (checkClosed()) return show('home');
   const name = $('name').value.trim();
   if (!name) { $('name').focus(); $('name').placeholder = 'ใส่ชื่อก่อนเริ่มเล่น'; return; }
   store.set('imax_name', name);
