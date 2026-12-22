@@ -13,7 +13,9 @@ const CONFIG = {
   sheetUrl: 'https://script.google.com/macros/s/AKfycbyKfkE5DSMVIo0IFV339uF8orxsONFW4d7wqXOvB4bH4bBdbDf9EoOFdezmIG9g2jruAQ/exec',         // วางลิงก์ Web app ของ Google Sheet ตรงนี้ (ลงท้าย /exec)
   title: 'จำที่นั่ง ชิงตั๋ว IMAX',
   event: 'ของขวัญคริสต์มาส',
-  schedule: 'เล่นได้ถึงวันศุกร์ที่ 25 ธ.ค.\nประกาศรางวัลวันศุกร์',
+  schedule: 'เล่นได้ถึงวันศุกร์ที่ 25 ธ.ค. 15.00 น.\nประกาศรางวัลวันศุกร์',
+  closeAt: '2026-12-25T15:00:00+07:00', // หลังเวลานี้กดเริ่มเล่นไม่ได้
+  closedText: 'ปิดเล่นเกมแล้ว\nประกาศรางวัลวันศุกร์',
   winners: 13,         // จำนวนรางวัล
   ticketsEach: 2,      // ตั๋วต่อรางวัล
   ticketExpiry: '30 เมษายน 2570', // วันหมดอายุตั๋ว
@@ -57,6 +59,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .btn{margin-top:14px;min-height:56px;border-radius:14px;background:var(--beam);color:#1B1630;font-size:19px;font-weight:700}
 .btn:active{transform:translateY(2px)}
 .btn.alt{background:transparent;color:var(--text);border:2px solid #3A4470}
+.btn:disabled{opacity:.55;cursor:default;transform:none}
 button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 .hud{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-variant-numeric:tabular-nums}
 .hud b{font-size:20px}#lives{color:#FF8296;letter-spacing:3px;font-size:20px}
@@ -73,7 +76,7 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 .final strong{display:block;font-size:76px;line-height:1.15;font-weight:700;color:var(--beam);font-variant-numeric:tabular-nums}
 .final p{margin:4px 0;color:var(--mute)}
 #who{font-size:22px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
-#sync{text-align:center;margin:0;font-weight:600;color:var(--sky)}#sync.good{color:var(--ok)}#sync.bad{color:#FF8296}
+#sync{text-align:center;margin:0;font-weight:600;color:var(--sky)}#sync.good{color:var(--ok)}#sync.late{color:var(--mute)}#sync.bad{color:#FF8296}
 #note{min-height:26px;text-align:center;color:var(--ok);margin:12px 0 0}
 .ticket{display:flex;align-items:center;gap:14px;margin-top:20px;padding:10px;border-radius:14px;background:var(--aisle);text-align:left}
 .ticket img{width:60px;height:72px;object-fit:cover;border-radius:8px}
@@ -228,7 +231,18 @@ function buildSeats() {
   return n * n;
 }
 
+const isClosed = () => Date.now() >= Date.parse(CONFIG.closeAt);
+function checkClosed() {
+  if (!isClosed()) return false;
+  for (const id of ['start', 'again']) { $(id).disabled = true; $(id).textContent = 'ปิดเล่นเกมแล้ว'; }
+  $('schedule').textContent = $('fPrize').textContent = CONFIG.closedText;
+  return true;
+}
+checkClosed();
+setInterval(checkClosed, 5000);
+
 function start() {
+  if (checkClosed()) return;
   const name = $('name').value.trim();
   if (!name) { $('name').focus(); $('name').placeholder = 'ใส่ชื่อก่อนเริ่มเล่น'; return; }
   store.set('imax_name', name);
@@ -348,6 +362,7 @@ async function sendQueue() {
         try {
           // ส่งเป็นข้อความธรรมดา เพราะ Apps Script ไม่รองรับ CORS preflight
           r = await (await fetch(CONFIG.sheetUrl, { method: 'POST', body: JSON.stringify(item), signal: ctl.signal })).json();
+          if (r.closed) break;
           if (!r.ok) throw new Error(r.error);
           break;
         } catch (e) {
@@ -356,7 +371,8 @@ async function sendQueue() {
         } finally { clearTimeout(timer); }
       }
       queue.shift(); saveQueue();
-      if (S && S.id === item.id) sync(`ส่งคะแนนแล้ว ตอนนี้อยู่อันดับ ${r.rank}`, 'good');
+      if (r.closed) sync('ปิดรับคะแนนแล้ว รอบนี้ไม่ถูกบันทึก', 'late');
+      else if (S && S.id === item.id) sync(`ส่งคะแนนแล้ว ตอนนี้อยู่อันดับ ${r.rank}`, 'good');
     }
   } catch (e) { sync('ส่งคะแนนไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วลองใหม่', 'bad'); }
   sending = false;
